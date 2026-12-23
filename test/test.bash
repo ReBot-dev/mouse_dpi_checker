@@ -93,5 +93,65 @@ grep -q 'reference_dpi must be a number' $log.param || ng "$LINENO"
 echo "--- dpi_comparator のログ ---"
 cat $log.node
 
+### mouse_reader: evdev と同じ形式のデータを読む ###
+# 名前付きパイプをデバイスファイルの代わりにする
+fifo=/tmp/mouse_dpi_checker_fifo
+rm -f $fifo
+mkfifo $fifo
+
+timeout 20 ros2 topic echo /a/mouse_delta $DELTA --field vector > $log.echo &
+echo_pid=$!
+ros2 run mouse_dpi_checker mouse_reader --ros-args -r __ns:=/a -p device_path:=$fifo > $log.reader 2>&1 &
+reader=$!
+sleep 3
+
+# input_event を書き込む(種類, コード, 値)。最後に1秒待ってから閉じる
+python3 - $fifo <<'PY'
+import struct, sys, time
+events = [
+    (2, 0, 5), (2, 1, -3), (0, 0, 0),   # REL_X 5, REL_Y -3, SYN_REPORT
+    (2, 0, 2), (0, 0, 0),               # REL_X 2
+    (1, 272, 1), (0, 0, 0),             # 左ボタンだけ: 出さない
+    (2, 8, 1), (0, 0, 0),               # ホイールだけ: 出さない
+    (2, 0, 9), (0, 3, 0), (0, 0, 0),    # SYN_DROPPED: この報告は捨てる
+    (2, 1, 4), (0, 0, 0),               # REL_Y 4
+]
+with open(sys.argv[1], 'wb') as f:
+    for i, (t, c, v) in enumerate(events):
+        f.write(struct.pack('llHHi', 1767225600, i * 1000, t, c, v))
+    f.flush()
+    time.sleep(1)
+PY
+
+wait $reader
+[ "$?" = 0 ] || ng "$LINENO"   # データが終わったら正常終了する
+grep -q 'ended (no more data)' $log.reader || ng "$LINENO"
+kill $echo_pid 2> /dev/null
+wait $echo_pid 2> /dev/null
+
+# x と y を「x,y」の形で並べて比べる
+out=$(awk '/^x:/ { x = $2 } /^y:/ { print x "," $2 }' $log.echo)
+echo "mouse_delta: $(echo $out)"
+[ "$out" = "5.0,-3.0
+2.0,0.0
+0.0,4.0" ] || ng "$LINENO"
+rm -f $fifo
+
+### mouse_reader: デバイスを指定しない・見つからないときは原因を出して終了する ###
+timeout 10 ros2 run mouse_dpi_checker mouse_reader > $log.param 2>&1
+[ "$?" = 1 ] || ng "$LINENO"
+grep -q 'set device_name' $log.param || ng "$LINENO"
+
+timeout 10 ros2 run mouse_dpi_checker mouse_reader --ros-args -p device_path:=/dev/input/no_such_device > $log.param 2>&1
+[ "$?" = 1 ] || ng "$LINENO"
+grep -q 'does not exist' $log.param || ng "$LINENO"
+
+timeout 10 ros2 run mouse_dpi_checker mouse_reader --ros-args -p device_name:=no_such_mouse_xyz > $log.param 2>&1
+[ "$?" = 1 ] || ng "$LINENO"
+grep -q 'no mouse whose name contains' $log.param || ng "$LINENO"
+
+echo "--- mouse_reader のログ ---"
+cat $log.reader
+
 [ "$res" = 0 ] && echo OK
 exit $res

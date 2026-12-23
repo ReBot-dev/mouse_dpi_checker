@@ -23,6 +23,7 @@ setup(
     entry_points={
         'console_scripts': [
             'dpi_comparator = mouse_dpi_checker.dpi_comparator:main',
+            'mouse_reader = mouse_dpi_checker.mouse_reader:main',
         ],
     },
 )
