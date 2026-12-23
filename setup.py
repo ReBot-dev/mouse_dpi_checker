@@ -22,6 +22,7 @@ setup(
     license='BSD-3-Clause',
     entry_points={
         'console_scripts': [
+            'dpi_comparator = mouse_dpi_checker.dpi_comparator:main',
         ],
     },
 )
