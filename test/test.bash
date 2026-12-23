@@ -76,7 +76,7 @@ kill $pub_a
 wait $pub_a 2> /dev/null
 grep -q 'only mouse a is moving' $log.node || ng "$LINENO"
 
-kill $(pgrep -P $node)   # ros2 run の中で動いているノード本体を止める
+kill $(cat /proc/$node/task/$node/children)   # ros2 run の中で動いているノード本体を止める
 wait $node
 [ "$?" = 0 ] || ng "$LINENO"   # 止められたときも正常終了する
 grep -q 'Traceback' $log.node && ng "$LINENO"

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 ReBot <rebot_dev@rebotlab.net>
+# SPDX-License-Identifier: BSD-3-Clause
+
+name: test
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ros2_ws/src/mouse_dpi_checker
+      - name: build and test
+        run: bash -xv ./ros2_ws/src/mouse_dpi_checker/test/test.bash $GITHUB_WORKSPACE
