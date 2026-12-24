@@ -13,6 +13,11 @@ from std_msgs.msg import Float64
 from std_srvs.srv import Trigger
 
 
+# an 8000 Hz mouse sends 8000 messages per second: keep a large queue
+# so that no movement is lost while the node is busy
+QUEUE = 1000
+
+
 class DpiComparator(Node):
     """Compare the distance two mice report and publish the ratio."""
 
@@ -29,9 +34,9 @@ class DpiComparator(Node):
         self.last_received = {'a': None, 'b': None}
 
         self.create_subscription(
-            Vector3Stamped, 'a/mouse_delta', lambda m: self.on_delta('a', m), 100)
+            Vector3Stamped, 'a/mouse_delta', lambda m: self.on_delta('a', m), QUEUE)
         self.create_subscription(
-            Vector3Stamped, 'b/mouse_delta', lambda m: self.on_delta('b', m), 100)
+            Vector3Stamped, 'b/mouse_delta', lambda m: self.on_delta('b', m), QUEUE)
         self.ratio_pub = self.create_publisher(Float64, 'dpi_ratio', 10)
         self.dpi_pub = self.create_publisher(Float64, 'estimated_dpi', 10)
         self.create_service(Trigger, 'reset', self.on_reset)

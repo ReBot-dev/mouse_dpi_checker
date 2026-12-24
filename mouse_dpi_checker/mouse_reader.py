@@ -83,7 +83,7 @@ class MouseReader(Node):
                 'set device_name (part of the mouse name) or device_path '
                 '(such as /dev/input/event5)')
 
-        self.pub = self.create_publisher(Vector3Stamped, 'mouse_delta', 100)
+        self.pub = self.create_publisher(Vector3Stamped, 'mouse_delta', 1000)
         self.exit_code = 0
         self.get_logger().info(f'reading {self.path}')
         threading.Thread(target=self.read_loop, daemon=True).start()
