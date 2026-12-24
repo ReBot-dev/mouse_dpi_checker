@@ -153,5 +153,50 @@ grep -q 'no mouse whose name contains' $log.param || ng "$LINENO"
 echo "--- mouse_reader のログ ---"
 cat $log.reader
 
+### launch: 2台分のデータを流して、3つのノードがつながることを確かめる ###
+fifo_a=/tmp/mouse_dpi_checker_fifo_a
+fifo_b=/tmp/mouse_dpi_checker_fifo_b
+rm -f $fifo_a $fifo_b
+mkfifo $fifo_a $fifo_b
+
+timeout 30 ros2 launch mouse_dpi_checker compare.launch.py \
+    path_a:=$fifo_a path_b:=$fifo_b reference_dpi:=800 > $log.launch 2>&1 &
+launch=$!
+timeout 25 ros2 topic echo /estimated_dpi $FLOAT > $log.echo &
+echo_pid=$!
+sleep 3
+
+# B は A の2倍動かす。書き終えたあと5秒待ってから閉じる(その間に結果が出る)
+python3 - $fifo_a $fifo_b <<'PY'
+import struct, sys, time
+def report(f, x):
+    f.write(struct.pack('llHHi', 1767225600, 0, 2, 0, x))  # REL_X
+    f.write(struct.pack('llHHi', 1767225600, 0, 0, 0, 0))  # SYN_REPORT
+with open(sys.argv[1], 'wb') as a, open(sys.argv[2], 'wb') as b:
+    for _ in range(150):   # 1000 Hz のマウスと同じく 1 ms ごとに報告する
+        report(a, 10)
+        report(b, 20)
+        a.flush()
+        b.flush()
+        time.sleep(0.001)
+    time.sleep(5)
+PY
+
+wait $launch   # データが終わると mouse_reader が終わり、launch 全体が止まる
+[ "$?" = 0 ] || ng "$LINENO"
+kill $echo_pid 2> /dev/null
+wait $echo_pid 2> /dev/null
+dpi=$(awk '/data:/ { v = $2 } END { print v }' $log.echo)
+echo "estimated_dpi (launch): $dpi"
+in_range "$dpi" 1590 1610 || ng "$LINENO"
+rm -f $fifo_a $fifo_b
+
+### launch: デバイスを指定しないと、原因を出して止まる ###
+timeout 20 ros2 launch mouse_dpi_checker compare.launch.py > $log.launch2 2>&1
+grep -q 'set device_name' $log.launch2 || ng "$LINENO"
+
+echo "--- launch のログ ---"
+cat $log.launch
+
 [ "$res" = 0 ] && echo OK
 exit $res
